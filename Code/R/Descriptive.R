@@ -1,10 +1,10 @@
 ## Descriptive Analysis
-# This script is part of the study "Robustness of EEG functional brain networks 
-# associated with fluid intelligence: A multiverse analysis of connectivity and 
-# thresholding methods". It performs descriptive analyses
+# This script is part of the study "Reliability and Robustness of Resting-State 
+# EEG Graph-Theoretical Correlates of Fluid Intelligence: A Preregistered 
+# Multiverse Analysis". It performs descriptive analyses
 #
 # Written by: Christoph Fruehlinger
-# Last edit: August 2026
+# Last edit: November 2026
 
 # ------------------------------------------------------------------------------
 # Setup
@@ -23,14 +23,24 @@ main_path_conn   <- "imcoh"
 main_path_thresh <- "dens"
 data <- data %>%
   mutate(SetCond = paste(Run, Condition, sep = "_"))
+
+# Load Logs for Epochs Count
+logpath <- "Data/Log/Preproc/All_Logs.csv"
+logs <- read.csv(logpath)
+
+data <- left_join(data, logs, by = c("ID", "Run", "Condition"))
+
 # Select main path columns
 pattern        <- paste('[a-z0-9]+', main_path_conn, '[a-z0-9]+', 
                         main_path_thresh, sep = '_')
 main_path_cols <- grep(pattern, colnames(data), value = TRUE)
-main_path_data <- data[, c('ID', 'SetCond', main_path_cols)]
+main_path_data <- data[, c('ID', 'SetCond', main_path_cols,
+                           "Phase_Epochs", "oAEC_Epochs")]
 
 subs <- main_path_data %>% 
-  filter(SetCond == "first_eyes_closed") %>% 
+  filter(SetCond == "first_eyes_closed" 
+         & Phase_Epochs >= 10 
+         & oAEC_Epochs >= 20) %>% 
   pull("ID") %>% 
   unique() %>%
   sort()
@@ -280,7 +290,6 @@ bind_cols(
 # ------------------------------------------------------------------------------
 # Log File Analysis
 # ------------------------------------------------------------------------------
-logs <- read.csv("Data/Log/Preproc/All_Logs.csv", header = TRUE)
 logs <- logs %>%
   mutate(SetCond = paste(Run, Condition, sep = "_"))
 

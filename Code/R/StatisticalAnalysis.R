@@ -1,16 +1,16 @@
 ## Statistical Analysis
-# This is the main statistical analysis script for the study "Robustness of EEG
-# functional brain networks associated with fluid intelligence: A multiverse
-# analysis of connectivity and thresholding methods"
+# This is the main statistical analysis script for the study "Reliability and
+# Robustness of Resting-State EEG Graph-Theoretical Correlates of Fluid
+# Intelligence: A Preregistered Multiverse Analysis"
 #
 # Written by: Christoph Fruehlinger
-# Last edit: August 2026
+# Last edit: November 2026
 
 # ------------------------------------------------------------------------------
 # Setup
 # ------------------------------------------------------------------------------
 
-# Load packages 
+# Load packages
 if (!require("pacman")) install.packages("pacman")
 pacman::p_load(lme4, tidyverse, future, future.apply, progressr, ggtext)
 
@@ -22,49 +22,49 @@ set.seed(42)
 
 # Intelligence data
 IST_datapath <- "Data/IST_fulltable.csv"
-IST_data <- read.csv(IST_datapath, sep = ',')
+IST_data <- read.csv(IST_datapath, sep = ",")
 IST_data$gf_score <- rowSums(IST_data[2:21])
-gf_data <- IST_data %>% 
+gf_data <- IST_data %>%
   dplyr::select(ID, gf_score)
 IST_data$gc_score <- rowSums(IST_data[22:105])
-gc_data <- IST_data %>% 
+gc_data <- IST_data %>%
   dplyr::select(ID, gc_score)
 
 # BFI data
-BFI_coding <- read.csv("Data/Personality_Items_coding.csv", sep = ';')
+BFI_coding <- read.csv("Data/Personality_Items_coding.csv", sep = ";")
 new_names <- c("ID", BFI_coding$Subskala2)
 BFI_scores <- read.csv("Data/Personality_Items.csv", col.names = new_names)
 
 # Agreeableness
-BFI_scores$Agreeableness <- BFI_scores %>% 
+BFI_scores$Agreeableness <- BFI_scores %>%
   dplyr::select(contains(c("Compassion",
                            "Respectfulness",
                            "Trust"))) %>%
   rowMeans()
 
 # Conscientiousness
-BFI_scores$Conscientiousness <- BFI_scores %>% 
+BFI_scores$Conscientiousness <- BFI_scores %>%
   dplyr::select(contains(c("Organization",
                            "Productiveness",
                            "Responsibility"))) %>%
   rowMeans()
 
 # Extraversion
-BFI_scores$Extraversion <- BFI_scores %>% 
+BFI_scores$Extraversion <- BFI_scores %>%
   dplyr::select(contains(c("Sociability",
                            "Assertiveness",
                            "EnergyLevel"))) %>%
   rowMeans()
 
 # Neuroticism
-BFI_scores$Neuroticism <- BFI_scores %>% 
+BFI_scores$Neuroticism <- BFI_scores %>%
   dplyr::select(contains(c("Anxiety",
                            "Depression",
                            "EmotionalVolatility"))) %>%
   rowMeans()
 
 # Openness
-BFI_scores$Openness <- BFI_scores %>% 
+BFI_scores$Openness <- BFI_scores %>%
   dplyr::select(contains(c("AestheticSensitivity",
                            "IntellectualCuriosity",
                            "CreativeImagination"))) %>%
@@ -88,55 +88,68 @@ data <- data %>%
   mutate(across(all_of(eco_smallworld_cols),
                 ~ ifelse(.x == 0 | .x > 1, NA, .x)))
 
+# Load Logs for Epochs Count
+logpath <- "Data/Log/Preproc/All_Logs.csv"
+logs <- read.csv(logpath)
+
+data <- left_join(data, logs, by = c("ID", "Run", "Condition"))
+
 # Select main path columns
-pattern        <- paste('[a-z0-9]+', main_path_conn, '[a-z0-9]+', main_path_thresh, sep = '_')
+pattern        <- paste("[a-z0-9]+", main_path_conn, "[a-z0-9]+",
+                        main_path_thresh, sep = "_")
 main_path_cols <- grep(pattern, colnames(data), value = TRUE)
-main_path_data <- data[, c('ID', 'Run', 'Condition', main_path_cols)]
+main_path_data <- data[, c("ID", "Run", "Condition", main_path_cols,
+                           "Phase_Epochs", "oAEC_Epochs")]
 
 # Hypothesis 1 data
 main_path_data <- main_path_data %>%
-  filter(Run == 'first' & Condition == 'eyes_closed')
-main_path_data <- left_join(main_path_data, gf_data, by = "ID") %>% 
-  left_join(., gc_data, by = "ID") %>% 
-  left_join(., BFI_scores[,c("ID", "Agreeableness", "Conscientiousness", "Extraversion", 
-                             "Neuroticism", "Openness")], by = "ID") %>% 
-  left_join(., lab_data, by = "ID")
+  filter(Run == "first" & Condition == "eyes_closed"
+         & Phase_Epochs >= 10 & oAEC_Epochs >= 20) %>%
+  left_join(gf_data, by = "ID") %>%
+  left_join(gc_data, by = "ID") %>%
+  left_join(BFI_scores[, c("ID", "Agreeableness", "Conscientiousness",
+                           "Extraversion", "Neuroticism", "Openness")],
+            by = "ID") %>%
+  left_join(lab_data, by = "ID")
 
 # Hypothesis 2 data
 full_data <- data %>%
-  filter(Run == 'first' & Condition == 'eyes_closed') %>%
-  left_join(gf_data, by = "ID") %>% 
-  left_join(., gc_data, by = "ID") %>% 
-  left_join(., BFI_scores[,c("ID", "Agreeableness", "Conscientiousness", "Extraversion", 
-                             "Neuroticism", "Openness")], by = "ID") %>% 
-  left_join(., lab_data, by = "ID")
+  filter(Run == "first" & Condition == "eyes_closed"
+         & Phase_Epochs >= 10 & oAEC_Epochs >= 20) %>%
+  left_join(gf_data, by = "ID") %>%
+  left_join(gc_data, by = "ID") %>%
+  left_join(BFI_scores[, c("ID", "Agreeableness", "Conscientiousness",
+                              "Extraversion", "Neuroticism", "Openness")],
+            by = "ID") %>%
+  left_join(lab_data, by = "ID")
+
+dep_vars <- c("gf_score", "gc_score", "Agreeableness", "Conscientiousness",
+              "Extraversion", "Neuroticism", "Openness")
+bands    <- c("delta", "theta", "alpha1", "alpha2", "beta")
+measures <- c("cc", "pathl", "eglob", "eloc", "smallworld")
+
+graph_cols_main <- main_path_cols
+graph_cols_full <- grep(paste0("^(", paste(measures, collapse = "|"), ")_"),
+                        colnames(data), value = TRUE)
+
+# Standardize variables
+main_path_data_scaled <- main_path_data %>%
+  mutate(across(all_of(c(graph_cols_main, dep_vars)), ~ as.numeric(scale(.x))))
+
+full_data_scaled <- full_data %>%
+  mutate(across(all_of(c(graph_cols_full, dep_vars)), ~ as.numeric(scale(.x))))
 
 # ------------------------------------------------------------------------------
 ## Hypothesis 1
 # ------------------------------------------------------------------------------
 
 # Analysis parameters
-bands    <- c("delta", "theta", "alpha1", "alpha2", "beta")
-measures <- c("cc", "pathl", "eglob", "eloc", "smallworld")
 k        <- 5000
-dep_vars <- c("gf_score", "gc_score", "Agreeableness", "Conscientiousness",
-              "Extraversion", "Neuroticism", "Openness")
-
-graph_cols_main <- main_path_cols
-graph_cols_full <- grep(paste(measures, collapse = "|"), colnames(data), value = TRUE)
-
-# Standardize independent variables
-main_path_data_base <- main_path_data %>%
-  mutate(across(all_of(graph_cols_main), ~ as.numeric(scale(.x))))
-
-full_data_base <- full_data %>%
-  mutate(across(all_of(graph_cols_full), ~ as.numeric(scale(.x))))
-
 analysis_grid <- expand.grid(band = bands, measure = measures,
                              stringsAsFactors = FALSE)
 
 # Parallel processing
-n_cores <- max(1, parallel::detectCores() - 1)
+n_cores <- max(1, parallel::detectCores() - 2)
 plan(multisession, workers = n_cores)
 message("Using ", n_cores, " cores for parallel processing")
 
@@ -153,33 +166,34 @@ get_t_value <- function(model, predictor) {
 }
 
 run_permutation_test <- function(dep_var, band, measure, data, conn, thresh, k, p) {
-  
+
   col_name <- paste(measure, conn, band, thresh, sep = "_")
   p(message = paste0(dep_var, " | ", measure, " | ", band))
-  
+
   if (!col_name %in% colnames(data)) {
     warning(paste("Column not found, skipping:", col_name))
     return(data.frame(dep_var = dep_var, band = band, measure = measure,
                       t_obs = NA, p_perm = NA))
   }
-  
+
   formula <- as.formula(paste(dep_var, "~", col_name, "+ (1 | Lab)"))
-  
+
   # Observed model
   fit_obs <- lmer(formula, data = data, REML = TRUE,
                   control = lmerControl(optimizer = "bobyqa"))
   fit_summary <- coef(summary(fit_obs))
-  
+
   estimate <- fit_summary[col_name, "Estimate"]
   se       <- fit_summary[col_name, "Std. Error"]
   t_obs    <- fit_summary[col_name, "t value"]
-  
+  n_obs    <- nobs(fit_obs)
+
   # Random Effects
   vc        <- as.data.frame(VarCorr(fit_obs))
   re_var    <- vc[vc$grp == "Lab",    "vcov"]
   resid_var <- vc[vc$grp == "Residual", "vcov"]
   icc       <- re_var / (re_var + resid_var)
-  
+
   # Permutation distribution
   t_perm <- replicate(k, {
     data_perm <- permute_within_lab(data, dep_var)
@@ -187,38 +201,38 @@ run_permutation_test <- function(dep_var, band, measure, data, conn, thresh, k, 
                       control = lmerControl(optimizer = "bobyqa"))
     get_t_value(fit_perm, col_name)
   })
-  
-  p_perm <- mean(abs(t_perm) >= abs(t_obs))
-  
+
+
+  # p_perm <- mean(abs(t_perm) >= abs(t_obs))
+  valid  <- !is.na(t_perm)
+  b      <- sum(abs(t_perm[valid]) >= abs(t_obs))
+  p_perm <- (b + 1) / (sum(valid) + 1)
+
   data.frame(dep_var = dep_var, band = band, measure = measure,
              estimate = estimate, se = se, t_obs = t_obs, p_perm = p_perm,
-             re_var = re_var, resid_var = resid_var, icc = icc)
+             re_var = re_var, resid_var = resid_var, icc = icc, n_obs = n_obs)
 }
 
 results_list <- list()
 
 for (dep_var in dep_vars) {
-  
+
   message("\n", strrep("=", 50))
   message("Dependent variable: ", dep_var)
   message(strrep("=", 50), "\n")
-  
-  # Standardize dependent variable
-  main_path_data_scaled <- main_path_data_base %>%
-    mutate(across(all_of(dep_var), ~ as.numeric(scale(.x))))
-  
+
   handlers(handler_progress(
     format   = "[:bar] :percent | :current/:total combinations running",
     width    = 70,
     complete = "="
   ))
-  
+
   message("Starting permutation tests (k = ", k, ") across ",
           nrow(analysis_grid), " band x measure combinations...")
-  
+
   results_list[[dep_var]] <- with_progress({
     p <- progressor(steps = nrow(analysis_grid))
-    
+
     future_mapply(
       FUN      = run_permutation_test,
       dep_var  = dep_var,
@@ -261,16 +275,16 @@ results_main <- results_df %>%
 # Main Results Output
 results_main %>%
   mutate(
-    effect = sprintf("%.2f (%.2f)", estimate, se),
-    t_fmt  = sprintf("%.2f", t_obs),
+    effect = sprintf("%.3f (%.3f)", estimate, se),
+    t_fmt  = sprintf("%.3f", t_obs),
     p_fmt  = case_when(
       p_fdr < .01 ~ sprintf("%.3f*",  p_fdr),
       p_fdr < .05 ~ sprintf("%.3f†",  p_fdr),
       TRUE        ~ sprintf("%.3f",   p_fdr)
     ),
     cell = sprintf("β = %s, t = %s, p = %s", effect, t_fmt, p_fmt),
-    band = factor(band, levels = c("delta","theta","alpha1","alpha2","beta")),
-    measure = factor(measure, levels = c("cc","pathl","eglob","eloc","smallworld"))
+    band = factor(band, levels = c("delta", "theta", "alpha1", "alpha2", "beta")),
+    measure = factor(measure, levels = c("cc", "pathl", "eglob", "eloc", "smallworld"))
   ) %>%
   dplyr::select(band, measure, cell) %>%
   pivot_wider(names_from = measure, values_from = cell) %>%
@@ -291,12 +305,14 @@ results_df %>%
     .groups = "drop"
   )
 
-write.csv(results_main, "Results/H1_mainpath_results.csv", row.names = FALSE)
+write.csv(results_main, "Results/EpochCutOff/H1_mainpath_results.csv",
+          row.names = FALSE)
 
 results_exploratory <- results_df %>%
   filter(dep_var != "gf_score")
 
-write.csv(results_exploratory, "Results/H1_exploratory_results.csv", row.names = FALSE)
+write.csv(results_exploratory, "Results/EpochCutOff/H1_exploratory_results.csv",
+          row.names = FALSE)
 
 # ------------------------------------------------------------------------------
 # Hypothesis 2
@@ -315,9 +331,9 @@ multiverse_grid <- expand.grid(
 
 # Fit multiverse models
 fit_multiverse_model <- function(dep_var, conn, thresh, band, measure, data) {
-  
+
   col_name <- paste(measure, conn, band, thresh, sep = "_")
-  
+
   if (!col_name %in% colnames(data)) {
     return(data.frame(
       dep_var  = dep_var,
@@ -332,14 +348,14 @@ fit_multiverse_model <- function(dep_var, conn, thresh, band, measure, data) {
       fail_reason = "missing_column"
     ))
   }
-  
+
   fit <- tryCatch(
     lmer(as.formula(paste(dep_var, "~", col_name, "+ (1 | Lab)")),
-         data = data, REML = TRUE, 
+         data = data, REML = TRUE,
          control = lmerControl(optimizer = "bobyqa")),
     error = function(e) e
   )
-  
+
   if (inherits(fit, "error")) {
     return(data.frame(
       dep_var  = dep_var,
@@ -354,9 +370,9 @@ fit_multiverse_model <- function(dep_var, conn, thresh, band, measure, data) {
       fail_reason = paste0("fit_error: ", conditionMessage(fit))
     ))
   }
-  
+
   fit_summary <- coef(summary(fit))
-  
+
   if (!col_name %in% rownames(fit_summary)) {
     return(data.frame(
       dep_var  = dep_var,
@@ -371,12 +387,12 @@ fit_multiverse_model <- function(dep_var, conn, thresh, band, measure, data) {
       fail_reason = "coef_missing"
     ))
   }
-  
+
   beta_std <- fixef(fit)[col_name]
   se       <- fit_summary[col_name, "Std. Error"]
-  ci_std   <- c(beta_std - 1.96 * se,
-                beta_std + 1.96 * se)
-  
+  ci_std   <- c(beta_std - 2.576 * se, # change to 1.96
+                beta_std + 2.576 * se) # change to 1.96
+
   data.frame(
     dep_var  = dep_var,
     conn     = conn,
@@ -387,6 +403,7 @@ fit_multiverse_model <- function(dep_var, conn, thresh, band, measure, data) {
     beta     = beta_std,
     ci_lower = ci_std[1],
     ci_upper = ci_std[2],
+    n_obs    = nobs(fit),
     fail_reason = NA_character_
   )
 }
@@ -404,20 +421,15 @@ handlers(handler_progress(
 multiverse_list <- list()
 
 for (dep_var in dep_vars) {
-  
+
   message("\n", strrep("=", 50))
   message("Multiverse — Dependent variable: ", dep_var)
   message(strrep("=", 50), "\n")
-  
-  # Standardize dependent variable
-  full_data_scaled <- full_data_base %>%
-    mutate(across(all_of(dep_var), ~ as.numeric(scale(.x))))
-  
   message("Starting multiverse analysis (", nrow(multiverse_grid), " models)...")
-  
+
   multiverse_list[[dep_var]] <- with_progress({
     p <- progressor(steps = nrow(multiverse_grid))
-    
+
     future_mapply(
       FUN = function(conn, thresh, band, measure) {
         p(message = paste0(measure, " | ", conn, " | ", thresh, " | ", band))
@@ -458,17 +470,17 @@ multiverse_df <- map_dfr(dep_vars, function(dv) {
 # ------------------------------------------------------------------------------
 
 # Helper function
-ci_overlap_proportion <- function(lower, upper){
+ci_overlap_proportion <- function(lower, upper) {
   keep <- complete.cases(lower, upper)
   lower <- lower[keep]
   upper <- upper[keep]
-  if(length(lower) < 2){
+  if (length(lower) < 2) {
     return(NA_real_)
   }
   overlap_matrix <- outer(
     seq_along(lower),
     seq_along(lower),
-    Vectorize(function(i, j){
+    Vectorize(function(i, j) {
       lower[i] <= upper[j] &&
         upper[i] >= lower[j]
     })
@@ -497,8 +509,10 @@ robustness_df <- multiverse_df %>%
 print(multiverse_df)
 print(robustness_df)
 
-write.csv(multiverse_df,  "Results/H2_multiverse_results.csv",  row.names = FALSE)
-write.csv(robustness_df,  "Results/H2_robustness_results.csv",  row.names = FALSE)
+write.csv(multiverse_df,  "Results/EpochCutOff/H2_multiverse_results.csv",
+          row.names = FALSE)
+write.csv(robustness_df,  "Results/EpochCutOff/H2_robustness_results.csv",
+          row.names = FALSE)
 
 # ------------------------------------------------------------------------------
 # NA Checks
@@ -512,7 +526,7 @@ missing_pathl <- expand.grid(
 ) %>%
   mutate(col_name = paste("pathl", conn, band, thresh, sep = "_")) %>%
   rowwise() %>%
-  mutate(all_na = if (col_name %in% colnames(full_data)) 
+  mutate(all_na = if (col_name %in% colnames(full_data))
     all(is.na(full_data[[col_name]])) else NA) %>%
   ungroup() %>%
   filter(all_na == TRUE)
@@ -525,7 +539,7 @@ missing_smallworld <- expand.grid(
 ) %>%
   mutate(col_name = paste("smallworld", conn, band, thresh, sep = "_")) %>%
   rowwise() %>%
-  mutate(all_na = if (col_name %in% colnames(full_data)) 
+  mutate(all_na = if (col_name %in% colnames(full_data))
     all(is.na(full_data[[col_name]])) else NA) %>%
   ungroup() %>%
   filter(all_na == TRUE)
@@ -569,9 +583,9 @@ main_path_label <- "Main Path (ImCoh • Density-based Thresholding)"
 n_specs_full <- length(conn_measures) * length(thresh_methods)
 
 for (dep_var in dep_vars) {
-  
+
   message("Plotting specification curve for: ", dep_var)
-  
+
   plot_df <- multiverse_df %>%
     filter(dep_var == !!dep_var, !is.na(beta)) %>%
     mutate(
@@ -586,27 +600,27 @@ for (dep_var in dep_vars) {
       n_specs    = n()
     ) %>%
     ungroup()
-  
+
   # Filter incomplete facets
   incomplete_facets <- plot_df %>%
     distinct(band, measure, n_specs) %>%
     filter(n_specs != n_specs_full)
-  
+
   if (nrow(incomplete_facets) > 0) {
     message(nrow(incomplete_facets), " of ", length(bands) * length(measures),
             " facets have less than ", n_specs_full, " specifications.")
   }
-  
+
   # Plot specification curve
   p_spec <- ggplot(plot_df, aes(x = spec_index, y = beta)) +
     geom_linerange(
       aes(ymin = ci_lower, ymax = ci_upper, color = main_path),
-      linewidth = 0.75, alpha = 0.7
+      linewidth = 1, alpha = 0.7
     ) +
     geom_point(
-      aes(color = main_path)
+      aes(color = main_path), size = 3
     ) +
-    geom_hline(yintercept = 0, linetype = "dashed", 
+    geom_hline(yintercept = 0, linetype = "dashed",
                color = col_zero, linewidth = 0.4) +
     scale_color_manual(
       values = c("TRUE" = col_main, "FALSE" = col_other),
@@ -624,21 +638,25 @@ for (dep_var in dep_vars) {
       color    = NULL,
       #subtitle = dep_var_labels[dep_var]
     ) +
-    theme_minimal(base_size = 16) +
+    theme_minimal() +
     theme(
-      strip.text.x        = element_markdown(face = "bold"),
-      strip.text.y        = element_text(size = 16, face = "bold"),
+      strip.text.x        = element_markdown(size = 22,face = "bold"),
+      strip.text.y        = element_text(size = 22, face = "bold"),
+      axis.title          = element_text(size = 24),
+      axis.text.y         = element_text(size = 20),
+      legend.text         = element_text(size = 20),
       legend.position     = "bottom",
       panel.grid.minor    = element_blank(),
       panel.grid.major.x  = element_blank(),
       axis.text.x         = element_blank(),
       axis.ticks.x        = element_blank(),
-      plot.subtitle       = element_text(size = 14, face = "bold", hjust = 0.5)
+      #plot.subtitle       = element_text(size = 14, face = "bold", hjust = 0.5)
     )
-  
+
   print(p_spec)
-  
-  ggsave(filename = paste0("Results/H2_specification_curve_", dep_var, ".png"),
-         plot     = p_spec, width = 14, height = 10, dpi = 600, bg = "white")
-  
+  Sys.sleep(10)
+
+  ggsave(filename = paste0("Results/EpochCutOff/H2_specification_curve_", dep_var, ".png"),
+        plot     = p_spec, width = 16, height = 12, dpi = 600, bg = "white")
+
 }

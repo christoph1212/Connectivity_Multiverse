@@ -1,12 +1,12 @@
 ## Test-Retest Correlation
-# This script is part of the study "Robustness of EEG functional brain networks 
-# associated with fluid intelligence: A multiverse analysis of connectivity and 
-# thresholding methods". It calculates test-retest correlations for graph-
+# This script is part of the study "Reliability and Robustness of Resting-State 
+# EEG Graph-Theoretical Correlates of Fluid Intelligence: A Preregistered 
+# Multiverse Analysis". It calculates test-retest correlations for graph-
 # theoretical measures across resting-state measurement time points and 
 # conditions.
 #
 # Written by: Christoph Fruehlinger
-# Last edit: July 2026
+# Last edit: November 2026
 
 # ------------------------------------------------------------------------------
 # Setup
@@ -25,13 +25,20 @@ plot_all   <- TRUE # Plot all combinations or main path only
 plot_title <- TRUE # Add title on graph
 
 # Create output folder
-savepath = "Results/"
+savepath = "Results/EpochCutOff/"
 
 # Load data
 datapath <- "Data/Connectivity/Graph_data.csv"
 data     <- read.csv(datapath)
 data     <- data %>% 
   mutate(SetCond = paste(Run, Condition, sep = "_"))
+
+# Load Logs for Epochs Count
+logpath <- "Data/Log/Preproc/All_Logs.csv"
+logs <- read.csv(logpath)
+logs$Total_Epochs <- rowSums(logs[, c("oAEC_Epochs", "Phase_Epochs")])
+
+data_epochs <- left_join(data, logs, by = c("ID", "Run", "Condition"))
 
 # Define connectivity measures and thresholding methods
 if (plot_all) {
@@ -52,6 +59,9 @@ feat_vars    <- c("cc", "pathl", "eglob", "eloc", "smallworld")
 featurenames <- c("Clustering Coefficient", "Characteristic Path Length",
                   "Global Efficiency", "Local Efficiency", "Small-Worldness")
 
+data_epochs <- data_epochs %>%
+  filter(Phase_Epochs >= 10 & oAEC_Epochs >= 20)
+
 # ------------------------------------------------------------------------------
 # Correlation Analysis
 # ------------------------------------------------------------------------------
@@ -64,8 +74,8 @@ for (conn in conn_measures) {
     
     # Select columns
     pattern   <- paste('[a-z0-9]+', conn, '[a-z0-9]+', thresh, sep = '_')
-    curr_cols <- grep(pattern, colnames(data), value = TRUE)
-    curr_data <- data[, c('ID', 'SetCond', curr_cols)]
+    curr_cols <- grep(pattern, colnames(data_epochs), value = TRUE)
+    curr_data <- data_epochs[, c('ID', 'SetCond', curr_cols, 'Total_Epochs')]
     
     # Collect correlations
     p_vals       <- list()
@@ -80,20 +90,31 @@ for (conn in conn_measures) {
         # filter
         T1 <- curr_data %>%
           filter(SetCond == main_cond) %>%
-          dplyr::select(ID, contains(band))
+          dplyr::select(ID, contains(band), Total_Epochs)
+        
         
         T2 <- curr_data %>%
           filter(SetCond == cond2) %>%
-          dplyr::select(ID, contains(band))
+          dplyr::select(ID, contains(band), Total_Epochs)
+        
         
         # sort IDs
         common_ids <- intersect(T1$ID, T2$ID)
         
+        # top_ids <- inner_join(
+        #   T1 %>% dplyr::select(ID, ep1 = Total_Epochs),
+        #   T2 %>% dplyr::select(ID, ep2 = Total_Epochs),
+        #   by = "ID"
+        # ) %>%
+        #   mutate(min_epochs = pmin(ep1, ep2)) %>%
+        #   slice_max(min_epochs, n = 100, with_ties = FALSE) %>%
+        #   pull(ID)
+        
         T1 <- T1 %>%
-          filter(ID %in% common_ids) %>%
+          filter(ID %in% common_ids) %>%       # change back to common_ids
           arrange(ID)
         T2 <- T2 %>%
-          filter(ID %in% common_ids) %>%
+          filter(ID %in% common_ids) %>%       # change back to common_ids
           arrange(ID)
         
         if (nrow(T1) == 0 || nrow(T2) == 0) next
@@ -212,7 +233,7 @@ for (conn in conn_measures) {
                                rel_heights = c(0.1, 1))
     }
     
-    retest_filename <- paste0(savepath, conn, '_', thresh, '_', 
+    retest_filename <- paste0(savepath, 'CutOff_1020_', conn, '_', thresh, '_', 
                               'retest_correlations.png')
     
     ggsave(filename = retest_filename, plot = retest_grid, width = 16, 
@@ -222,7 +243,7 @@ for (conn in conn_measures) {
 
 all_correlations_df <- bind_rows(all_correlations)
 
-write.csv(all_correlations_df, "Results/all_retest_correlations.csv",
+write.csv(all_correlations_df, "Results/EpochCutOff/all_retest_correlations.csv",
           row.names = FALSE)
 
 trtc_mp <- all_correlations_df %>% 
@@ -261,8 +282,8 @@ main_path_thresh <- "dens"
 
 pattern        <- paste('[a-z0-9]+', main_path_conn, '[a-z0-9]+', 
                         main_path_thresh, sep = '_')
-main_path_cols <- grep(pattern, colnames(data), value = TRUE)
-main_path_data <- data[, c('ID', 'SetCond', main_path_cols)]
+main_path_cols <- grep(pattern, colnames(data_epochs), value = TRUE)
+main_path_data <- data_epochs[, c('ID', 'SetCond', main_path_cols)]
 
 icc_results <- tibble()
 
@@ -315,5 +336,14 @@ icc_results <- icc_results %>%
 
 print(icc_results, n = 25)
 
-write.csv(icc_results, "Results/ICC.csv", row.names = FALSE)
+icc_results %>% 
+  dplyr::group_by(measure) %>% 
+  summarise(
+    meanICC = round(mean(icc),2), 
+    sdICC = round(sd(icc),2), 
+    minICC = round(min(icc),2), 
+    maxICC = round(max(icc),2)
+    )
+
+write.csv(icc_results, "Results/EpochCutOff/ICC.csv", row.names = FALSE)
 
