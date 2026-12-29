@@ -1,7 +1,6 @@
-# 🚧 Welcome 🚧
-**This Repo is under construction**
+# Welcome
 
-This is the github repository for the study [Robustness of EEG Functional Brain Networks Associated With Fluid Intelligence: A Multiverse Analysis of Connectivity and Thresholding Methods](). The preregistration of this study can be found [here](https://osf.io/gjn9u).
+This is the github repository for the study [Reliability and Robustness of Resting-State EEG Graph-Theoretical Correlates of Fluid Intelligence: A Preregistered Multiverse Analysis](https://doi.org/10.31234/5tntv). The preregistration of this study can be found [here](https://osf.io/gjn9u).
 
 To reproduce the results from the paper, simply clone the repository and request the data from the authors.
 
